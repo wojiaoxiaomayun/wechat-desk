@@ -1,0 +1,42 @@
+services:
+  wechat-desk:
+    build: .
+    image: wechat-desk:latest
+    container_name: wechat-desk
+    network_mode: host
+    # 如不需要 host 网络（且当前宿主机 Docker 桥接 NAT 出网正常），可注释上方改用 ports 映射：
+    # ports:
+    #   - "127.0.0.1:3000:3000"
+    #   - "127.0.0.1:3001:3001"
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    volumes:
+      - ./data/.xwechat:/config/.xwechat
+      - ./data/xwechat_files:/config/xwechat_files
+      - ./data/downloads:/config/Downloads
+      # 可选：自定义登录背景壁纸（支持 png/jpg/jpeg/webp）
+      # - ./my-wallpaper.jpg:/config/wallpaper.jpg:ro
+    environment:
+      - WECHAT_USERNAME=${WECHAT_USERNAME:-}
+      - WECHAT_PASSWORD=${WECHAT_PASSWORD:-}
+      - WECHAT_PASSWORD_FILE=${WECHAT_PASSWORD_FILE:-}
+      - TZ=Asia/Shanghai
+      - LC_ALL=zh_CN.UTF-8
+      - TITLE=微信
+      - MAX_RES=2560x1440
+      # 纯聊天模式一键开关：true = 禁用小程序/视频号(WeChatAppEx)与图片识字(wxocr)，约省 680 MiB 内存；false = 完整功能
+      - WECHAT_LITE_MODE=true
+      # 也可单独精细覆盖（取消注释并设为 true/false 即可，优先级高于 WECHAT_LITE_MODE）：
+      # - WECHAT_DISABLE_APPEX=true
+      # - WECHAT_DISABLE_OCR=false
+      - SELKIES_UI_SHOW_SIDEBAR=false
+      - SELKIES_SECOND_SCREEN=false
+      - SELKIES_ENABLE_SHARING=false
+      - SELKIES_GAMEPAD_ENABLED=false
+      - SELKIES_MICROPHONE_ENABLED=false|locked
+      - SELKIES_USE_BROWSER_CURSORS=true
+      - SELKIES_ENABLE_BINARY_CLIPBOARD=true
+      - SELKIES_H264_STREAMING_MODE=false|locked
+      - SELKIES_FRAMERATE=15-60
+    restart: unless-stopped

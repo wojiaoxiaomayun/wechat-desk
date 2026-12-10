@@ -1,0 +1,127 @@
+name: WeChatDesk CI
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+    inputs:
+      force_push:
+        description: Push image even if the WeChat version is unchanged
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches: [ "main" ]
+    paths:
+      - "Dockerfile"
+      - "config/**"
+      - "fonts/**"
+      - "scripts/**"
+      - "ui/**"
+      - ".github/workflows/docker-image.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      USE_DOCKER_HUB: ${{ secrets.DOCKER_REPOSITORY != '' && secrets.DOCKER_USERNAME != '' && secrets.DOCKER_PASSWORD != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Select image repository
+        env:
+          DOCKER_HUB_IMAGE: ${{ format('{0}/{1}', secrets.DOCKER_REPOSITORY, secrets.DOCKER_IMAGE_NAME || 'wechat-desk') }}
+        run: |
+          if [ "$USE_DOCKER_HUB" = "true" ]; then
+            printf 'IMAGE_NAME=%s\n' "$DOCKER_HUB_IMAGE" >> "$GITHUB_ENV"
+          else
+            printf 'IMAGE_NAME=ghcr.io/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Log in to Docker Hub (if configured)
+        if: env.USE_DOCKER_HUB == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Log in to GHCR (fallback when Docker Hub secrets are not set)
+        if: env.USE_DOCKER_HUB != 'true'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve latest WeChat Linux version
+        id: version
+        run: |
+          package_dir="$RUNNER_TEMP/wechat-package"
+          mkdir -p "$package_dir"
+          WECHAT_URL="$(python3 scripts/build.py resolve-wechat amd64)"
+          curl --fail --location --retry 5 --retry-delay 10 --retry-all-errors --connect-timeout 30 \
+            --output "$package_dir/WeChatLinux.deb" "$WECHAT_URL"
+          NEW_VERSION="$(dpkg-deb -f "$package_dir/WeChatLinux.deb" Version)"
+          echo "new_version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved WeChat version: ${NEW_VERSION}"
+
+          OLD_VERSION="$(docker buildx imagetools inspect "${IMAGE_NAME}:latest" --format '{{ index .Image.Config.Labels "org.opencontainers.image.version" }}' 2>/dev/null || echo 'none')"
+          echo "old_version=${OLD_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Decide whether to publish
+        id: publish
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+          OLD_VERSION: ${{ steps.version.outputs.old_version }}
+          FORCE_PUSH: ${{ github.event_name == 'workflow_dispatch' && inputs.force_push }}
+          IS_CODE_PUSH: ${{ github.event_name == 'push' }}
+        run: |
+          SHOULD_PUSH=false
+          REASON="version unchanged"
+          if [ "$IS_CODE_PUSH" = "true" ]; then
+            SHOULD_PUSH=true
+            REASON="code pushed to main"
+          elif [ "$NEW_VERSION" != "$OLD_VERSION" ]; then
+            SHOULD_PUSH=true
+            REASON="new WeChat version: ${OLD_VERSION} -> ${NEW_VERSION}"
+          elif [ "$FORCE_PUSH" = "true" ]; then
+            SHOULD_PUSH=true
+            REASON="manual force push"
+          fi
+          echo "should_push=${SHOULD_PUSH}" >> "$GITHUB_OUTPUT"
+          echo "reason=${REASON}" >> "$GITHUB_OUTPUT"
+          echo "Publish decision: ${SHOULD_PUSH} (${REASON})"
+
+      - name: Build and push WeChatDesk image
+        if: steps.publish.outputs.should_push == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          pull: true
+          push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-contexts: |
+            wechat-package=${{ runner.temp }}/wechat-package
+          build-args: |
+            APT_MIRROR=
+            NPM_REGISTRY=
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ steps.version.outputs.new_version }}
+            ${{ env.IMAGE_NAME }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.new_version }}

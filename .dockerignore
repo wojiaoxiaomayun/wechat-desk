@@ -1,0 +1,9 @@
+.git
+data
+docker-compose.yml
+ui/node_modules
+ui/dist
+.env
+.secrets
+docs
+fonts
