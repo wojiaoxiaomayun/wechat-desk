@@ -76,7 +76,7 @@ git clone https://github.com/meesii/wechat-desk.git
 cd wechat-desk
 ```
 
-在项目根目录创建 `.env`，设置登录账号，并填写至少 12 个字符的独立密码。用单引号包住含 `$` 等特殊字符的密码。
+在项目根目录创建 `.env`，设置登录账号，并填写至少 6 个字符的独立密码。用单引号包住含 `$` 等特殊字符的密码。
 
 ```dotenv
 WECHAT_USERNAME=desk
@@ -108,7 +108,7 @@ docker build --build-arg APT_MIRROR="" --build-arg NPM_REGISTRY="" -t wechat-des
 | 环境变量 | 说明 | 默认值 |
 |---|---|---|
 | `WECHAT_USERNAME` | 网页登录账号，1–64 个字符 | 必填 |
-| `WECHAT_PASSWORD` | 网页登录密码，至少 12 个字符 | 与 `WECHAT_PASSWORD_FILE` 二选一 |
+| `WECHAT_PASSWORD` | 网页登录密码，至少 6 个字符 | 与 `WECHAT_PASSWORD_FILE` 二选一 |
 | `WECHAT_PASSWORD_FILE` | 容器内只读挂载的 UTF-8 密码文件路径，例如 `/run/secrets/wechat_password` | 与 `WECHAT_PASSWORD` 二选一 |
 | `TZ` | 容器时区 | `Asia/Shanghai` |
 | `LC_ALL` / `LANG` | 容器中文区域设置 | `zh_CN.UTF-8` |
